@@ -40,7 +40,7 @@ class SelfAttentionLayer(nn.Module):
             dropout (float): The dropout rate.
         '''
         super().__init__()
-        self.attn = nn.MultiheadAttention(
+        self.mha = nn.MultiheadAttention(
             embed_dim=d_model,
             num_heads=num_heads,
             dropout=dropout,
@@ -64,7 +64,7 @@ class SelfAttentionLayer(nn.Module):
         '''
         residual = x
         x = self.norm(x)
-        x, attn_weights = self.attn(
+        x, attn_weights = self.mha(
             x,
             x,
             x,
@@ -102,7 +102,7 @@ class CrossAttentionLayer(nn.Module):
             dropout (float): The dropout rate.
         '''
         super().__init__()
-        self.attn = nn.MultiheadAttention(
+        self.mha = nn.MultiheadAttention(
             embed_dim=d_model,
             num_heads=num_heads,
             dropout=dropout,
@@ -126,7 +126,7 @@ class CrossAttentionLayer(nn.Module):
         '''
         residual = x
         x = self.norm(x)
-        x, attn_weights = self.attn(
+        x, attn_weights = self.mha(
             x,
             y,
             y,
