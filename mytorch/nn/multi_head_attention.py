@@ -18,16 +18,17 @@ class MultiHeadAttention:
         # DO NOT MODIFY
         self.embed_dim = embed_dim
         self.num_heads = num_heads
+        self.head_dim = embed_dim // num_heads
         
         # Initialize your scaled dot product attention layer
-        self.attention = NotImplementedError
+        self.attention = ScaledDotProductAttention()
         
         # Initialize your linear layer
         #  embed_dim -> embed_dim
-        self.q_proj   = NotImplementedError
-        self.k_proj   = NotImplementedError
-        self.v_proj   = NotImplementedError
-        self.out_proj = NotImplementedError
+        self.q_proj   = Linear(embed_dim, embed_dim)
+        self.k_proj   = Linear(embed_dim, embed_dim)
+        self.v_proj   = Linear(embed_dim, embed_dim)
+        self.out_proj = Linear(embed_dim, embed_dim)
 
     def init_weights(self, Wq, bq, Wk, bk, Wv, bv, Wo, bo):
         """
@@ -49,85 +50,88 @@ class MultiHeadAttention:
         :return: (N, L, E)
         """
         
-        # TODO: Implement forward pass
-
         self.N = query.shape[0]
         self.L = query.shape[1]
         self.S = key.shape[1]
-        self.E = query.shape[2]
         
         # Project inputs
-        q = NotImplementedError
-        k = NotImplementedError
-        v = NotImplementedError
+        q = self.q_proj.forward(query)
+        k = self.k_proj.forward(key)
+        v = self.v_proj.forward(value)
 
         # Reshape for multiple heads
-        q = NotImplementedError
-        k = NotImplementedError
-        v = NotImplementedError
+        q = self._split_heads(q)
+        k = self._split_heads(k)
+        v = self._split_heads(v)
 
         # Combine padding and causal masks
-        mask = NotImplementedError
+        mask = self._merge_masks(key_padding_mask, attn_mask)
 
         # Apply attention
-        attn_outputs = NotImplementedError
+        attn_outputs = self.attention.forward(q, k, v, mask=mask)
 
         # Merge heads
-        attn_output = NotImplementedError
+        attn_output = self._concat_heads(attn_outputs)
 
-        # Final projection
-        output = NotImplementedError
-
-        raise NotImplementedError
+        return self.out_proj.forward(attn_output)
 
     def backward(self, d_output):
         """
         Backward pass for multi-head attention.
         """
 
-        # Backpropagate through output projection
-        d_attn_output = NotImplementedError
+        d_attn_output = self.out_proj.backward(d_output)
 
         # Undo head splitting
-        d_attn_outputs = NotImplementedError
+        d_attn_outputs = self._split_heads(d_attn_output)
 
         # Backpropagate through attention
-        d_q, d_k, d_v = NotImplementedError
+        d_q, d_k, d_v = self.attention.backward(d_attn_outputs)
 
         # Merge head gradients
-        d_q = NotImplementedError
-        d_k = NotImplementedError
-        d_v = NotImplementedError
+        d_q = self._concat_heads(d_q)
+        d_k = self._concat_heads(d_k)
+        d_v = self._concat_heads(d_v)
 
         # Backpropagate through input projections
-        d_q = NotImplementedError
-        d_k = NotImplementedError
-        d_v = NotImplementedError
+        d_q = self.q_proj.backward(d_q)
+        d_k = self.k_proj.backward(d_k)
+        d_v = self.v_proj.backward(d_v)
 
-        raise NotImplementedError
+        return d_q, d_k, d_v
 
     def _merge_masks(self, key_padding_mask, attn_mask):
         """
         Merge two mask types into a single mask.
         """
-        # Expand masks for broadcasting
-        key_mask = NotImplementedError
-        attention_mask = NotImplementedError
+        key_mask = None
+        attn = None
+        if key_padding_mask is not None:
+            key_mask = np.broadcast_to(
+                key_padding_mask[:, None, None, :],
+                (self.N, self.num_heads, self.L, self.S)
+            )
+        if attn_mask is not None:
+            attn = np.broadcast_to(
+                attn_mask[None, None, :, :],
+                (self.N, self.num_heads, self.L, self.S)
+            )
         
         # Combine masks
-        combined_mask = NotImplementedError
-        
-        raise NotImplementedError
+        if key_mask is None:
+            return attn
+        if attn is None:
+            return key_mask
+        return key_mask | attn
 
     def _split_heads(self, x):
         """
         Reshape tensor for multi-head attention.
         """
-        # Reshape and transpose for heads
-        x = NotImplementedError
-        x = NotImplementedError
+        x = x.reshape(self.N, x.shape[1], self.num_heads, self.head_dim)
+        x = np.transpose(x, (0, 2, 1, 3))
         
-        raise NotImplementedError
+        return x
 
     def _concat_heads(self, x):
         """
@@ -136,8 +140,7 @@ class MultiHeadAttention:
         :param x: (N, num_heads, L, embed_dim // num_heads)
         :return: (N, L, embed_dim)
         """
-        # Transpose and reshape
-        x = NotImplementedError
-        x = NotImplementedError
+        x = np.transpose(x, (0, 2, 1, 3))
+        x = x.reshape(self.N, x.shape[1], self.embed_dim)
         
-        raise NotImplementedError
+        return x
